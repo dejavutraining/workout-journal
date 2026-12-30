@@ -66,3 +66,52 @@ assert(content.innerHTML.includes('Timed cardio'));
 run('state.nextDay=2;render()');assert(content.innerHTML.includes('Rest day'));assert(content.innerHTML.includes('No exercises prescribed'));
 run('state.nextDay=4;render()');assert(!content.innerHTML.includes('Workout preview'));
 console.log('PASS: pre-workout preview, dated history lookup, previous per-set weights, note carry-forward and editing, clearing and reload, unchanged history/programs, written setup without images, timed sessions, rest days and program completion.');
+
+// Revised programs inherit exercise continuity, but never migrate old records.
+run(`state.history.push(record(1,'2026-12-24','New cycle reference',['15','20']),record(1,'2026-12-01','Imported older',['99']));
+const firstExercise=p.sessions[0].exercises[0];
+const revised={schemaVersion:1,id:'ft2-revised',name:'FT2 revised',sessions:[{id:'new-day',label:'New cycle',exercises:[
+ {id:'new-row',name:firstExercise.name.toUpperCase(),movementId:'box-squat-pattern',equipment:firstExercise.equipment,unit:'lbs',sets:3,reps:'9'},
+ {id:'kg-row',name:firstExercise.name,movementId:'box-squat-pattern',equipment:firstExercise.equipment,unit:'kg',sets:1,reps:'8'},
+ {id:'other',name:'Other exercise',unit:'lb',sets:1,reps:'10'}
+]}]};
+state.active=null;view='backup';render();
+const beforeRevision=JSON.stringify(state.history),beforePrograms=JSON.stringify(state.programs);
+`);
+assert(content.innerHTML.includes('Matching exercises automatically reuse'));
+content.querySelector('#program-json').value=run('JSON.stringify(revised)');
+nodes.get('#check-program').onclick();
+assert(nodes.get('#program-preview').innerHTML.includes('FT2 revised'));
+nodes.get('#add-program').onclick();
+assert.equal(run('state.programId'),'ft2-revised');
+assert.equal(run('JSON.stringify(state.programs.slice(0,-1))'),run('beforePrograms'));
+run("view='workout';render()");
+assert(content.innerHTML.includes('15 lbs / 20 lbs'));
+assert.equal(run('lastExercise(rowsFor(1,1)[1])'),null);
+assert.equal(run('lastExercise(rowsFor(1,1)[1],{notes:true}).notes'),'New cycle reference');
+assert.equal(run('lastExercise(rowsFor(1,1)[2])'),null);
+nodes.get('#start').onclick();
+assert.equal(run('state.active.entries[0].notes'),'New cycle reference');
+assert.equal(run('state.active.entries[1].notes'),'New cycle reference');
+assert.equal(run('state.active.entries[2].notes'),'');
+assert.equal(run('state.active.entries[0].setLog.map(t=>t.weight).join("," )'),'15,20,20');
+assert(content.innerHTML.includes('3 sets × 9'));
+nodes.get('#exercise-notes').oninput({target:{value:'Current cycle only'}});
+assert.equal(run('JSON.stringify(state.history)'),run('beforeRevision'));
+assert.equal(run('state.history.every(a=>a.programId!==revised.id)'),true);
+run('save();state=JSON.parse(localStorage.getItem(KEY));validate(state);render()');
+assert.equal(run('state.active.entries[0].notes'),'Current cycle only');
+assert.equal(run('JSON.stringify(state.history)'),run('beforeRevision'));
+// Stable IDs can follow an exercise rename; different explicit IDs and equipment cannot.
+assert.equal(run("sameMovement({C:'Renamed pattern',movementId:'box-squat-pattern'},{C:'Original pattern',movementId:'box-squat-pattern'})"),true);
+assert.equal(run("sameMovement({C:'Squat',movementId:'smith-squat'},{C:'Squat',movementId:'cable-squat'})"),false);
+assert.equal(run("sameMovement({C:'Squat',F:'Smith bar'},{C:'Squat',F:'Cable'})"),false);
+assert.equal(run("sameMovement({C:'Squat',F:'Smith bar',movementId:'Squat'},{C:'Squat',F:'Cable',movementId:'Squat'})"),false);
+assert.equal(run("sameMovement({C:'  Box  squat '},{C:'box squat'})"),true);
+// More recent performance in another program is now authoritative, including an empty note.
+run(`const completedRevision={...state.active,date:'2026-12-25',finished:'2026-12-25',entries:state.active.entries.map((e,i)=>({...e,done:i===0,skipped:i!==0,notes:i===0?'':'',weight:i===0?'25':'',setLog:i===0?[{reps:'9',weight:'25',done:true}]:undefined,setIndex:i===0?0:undefined}))};
+state.history.push(completedRevision);state.active=null;state.programId=p.id;state.nextDay=1;state.sequence=p.sessions.map(s=>s.id);render()`);
+assert.equal(run('lastExercise(rowsFor(1,1)[0]).weight'),'25');
+assert.equal(run('lastExercise(rowsFor(1,1)[0],{notes:true}).notes'),'');
+assert(content.innerHTML.includes('25 lb'));
+console.log('PASS: revised program import, cross-program preview and prefill, latest performance in either program, exact names and stable IDs, equipment/ID conflicts, unit safety, editable independent notes and unchanged old program history.');
