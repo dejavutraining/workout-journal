@@ -12,7 +12,7 @@ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 let state={version:2,nextDay:1,rotation:5,planWeek:1,active:null,history:[]};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));status.textContent='Saved on this device';return true}catch{status.textContent='Could not save. Export a backup before closing.';return false}}
 const rowsFor=(day,week,programId=state.programId)=>Plans.rows(state.programs.find(p=>p.id===programId),day);
-function start(){state.active={programId:state.programId,sessionId:nextSession().id,day:state.nextDay,week:state.planWeek,date:today(),index:0,entries:rowsFor(state.nextDay,state.planWeek).map(r=>({exerciseId:r.id,sets:r.D??'',reps:r.E??'',weight:'',effort:'',notes:'',done:false,skipped:false}))};review=state.active.entries.length===0;save();render()}
+function start(){state.active={programId:state.programId,sessionId:nextSession().id,day:state.nextDay,week:state.planWeek,date:today(),index:0,entries:rowsFor(state.nextDay,state.planWeek).map(r=>({exerciseId:r.id,sets:r.D??'',reps:r.E??'',weight:'',effort:'',notes:String(lastExercise(r)?.notes??''),done:false,skipped:false}))};review=state.active.entries.length===0;save();render()}
 function field(name,label,value,type='number',extra=''){const limits=type==='number'?`${extra.includes('min=')?'':'min="0"'} ${extra.includes('step=')?'':'step="any"'}`:'';return `<label>${label}<input data-field="${name}" type="${type}" value="${esc(value)}" ${limits} ${extra}></label>`}
 function valid(){const invalid=content.querySelector('input:invalid');if(invalid){invalid.reportValidity();return false}return true}
 function move(index){state.active.index=index;review=false;save();render();window.scrollTo(0,0)}
@@ -22,7 +22,7 @@ function render(){document.querySelectorAll('nav button').forEach(b=>{b.classLis
 if(view==='backup'){renderBackup();return}
 if(view==='progress'){const sessions=state.history.filter(s=>s.programId===state.programId);const completed=sessions.flatMap(s=>s.entries).filter(e=>e.done);content.innerHTML=`<h2>Your progress</h2><div class="stats"><div class="stat"><strong>${sessions.filter(s=>!s.partial).length}</strong>Workouts finished</div><div class="stat"><strong>${sessions.flatMap(s=>s.entries).reduce((n,e)=>n+(e.setLog?e.setLog.filter(t=>t.done).length:e.done?Number(e.sets)||0:0),0)}</strong>Sets completed</div></div><h3>Workout history</h3>${sessions.length?sessions.slice().reverse().map(s=>`<article><strong>${esc(sessionLabel(s))} · ${esc(s.date||'Date not recorded')}</strong><p>${s.partial?'Imported partial session · ':''}${s.entries.filter(e=>e.done).length} exercises completed · ${s.entries.filter(e=>e.skipped).length} skipped</p><details><summary>Recorded details</summary>${s.entries.map((e,i)=>`<p><b>${esc(rowsFor(s.day,s.week,s.programId)[i].C)}</b> · ${e.done?'Complete':e.skipped?'Skipped':'Not completed'}<br>${esc(e.sets||'—')} sets · ${esc(e.reps||'—')} reps/time · ${esc(e.weight===''?'—':e.weight)} ${esc(rowsFor(s.day,s.week,s.programId)[i].unit)}<br>Effort: ${esc(e.effort||'—')} · Pain: ${esc(e.pain??'—')} · Energy: ${esc(e.energy??'—')}<br>${esc(e.notes)}${e.setLog?`<br>${e.setLog.map((t,n)=>`Set ${n+1}: ${esc(t.reps)} · ${esc(t.weight)} ${esc(rowsFor(s.day,s.week,s.programId)[i].unit)} ${t.done?'✓':''}`).join('<br>')}`:''}</p>`).join('')}</details></article>`).join(''):'<p>Your finished workouts will appear here. Planned values count only after completion.</p>'}`;return}
 const a=state.active;
-if(!a){const p=currentPlan(),n=nextSession();content.innerHTML=`<p class="eyebrow">${esc(p.name)}</p><h2>${n?esc(n.label):'Program complete'}</h2><p>${n?esc(n.group||''):''}</p><p class="target">${n?n.exercises.length+' exercises · Train whenever you’re ready':'Choose a session below to repeat it.'}</p>${n?'<button class="primary wide" id="start">Start workout</button>':''}<button id="import-existing" class="wide">Import existing records</button><details class="settings"><summary>Program & starting point</summary><p>Select Week 4 or any other session to continue. Earlier sessions are not marked complete.</p><label>Program<select id="program-select">${state.programs.map(p=>`<option value="${p.id}" ${p.id===state.programId?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label>Next session<select id="session-select"><option value="" ${!n?'selected':''}>Choose session</option>${p.sessions.map((s,i)=>`<option value="${i+1}" ${i+1===state.nextDay?'selected':''}>${esc(s.group||'')} · ${esc(s.label)}</option>`).join('')}</select></label><p>Progress stays with its program. Rest days do not advance your routine. Use Programs & Backup to add a new plan.</p></details>`;
+if(!a){const p=currentPlan(),n=nextSession();content.innerHTML=`<p class="eyebrow">${esc(p.name)}</p><h2>${n?esc(n.label):'Program complete'}</h2><p>${n?esc(n.group||''):''}</p><p class="target">${n?n.exercises.length+' exercises · Train whenever you’re ready':'Choose a session below to repeat it.'}</p>${n?workoutPreview(n)+'<button class="primary wide" id="start">Start workout</button>':''}<button id="import-existing" class="wide">Import existing records</button><details class="settings"><summary>Program & starting point</summary><p>Select Week 4 or any other session to continue. Earlier sessions are not marked complete.</p><label>Program<select id="program-select">${state.programs.map(p=>`<option value="${p.id}" ${p.id===state.programId?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label>Next session<select id="session-select"><option value="" ${!n?'selected':''}>Choose session</option>${p.sessions.map((s,i)=>`<option value="${i+1}" ${i+1===state.nextDay?'selected':''}>${esc(s.group||'')} · ${esc(s.label)}</option>`).join('')}</select></label><p>Progress stays with its program. Rest days do not advance your routine. Use Programs & Backup to add a new plan.</p></details>`;
 content.querySelector('#import-existing').onclick=()=>{view='backup';render()};if(n)content.querySelector('#start').onclick=start;content.querySelector('#program-select').onchange=ev=>{state.programId=ev.target.value;state.nextDay=1;state.sequence=currentPlan().sessions.map(s=>s.id);save();render()};content.querySelector('#session-select').onchange=ev=>{if(!ev.target.value)return;state.nextDay=Number(ev.target.value);save();render()};return}
 const rows=rowsFor(a.day,a.week,a.programId),done=a.entries.filter(e=>e.done).length;
 if(review||!rows.length){const pending=a.entries.filter(e=>!e.done&&!e.skipped).length;content.innerHTML=`<p class="eyebrow">${esc(sessionLabel(a))} · WORKOUT REVIEW</p><h2>Ready to finish?</h2><p>${done} completed · ${a.entries.filter(e=>e.skipped).length} skipped${pending?` · ${pending} unfinished`:''}</p>${rows.map((r,i)=>`<button class="exercise-row" data-jump="${i}"><span>${esc(r.C)}</span><small>${a.entries[i].done?'Complete':a.entries[i].skipped?'Skipped':'Unfinished'} →</small></button>`).join('')}<button class="primary wide" id="finish" ${pending?'disabled':''}>Finish workout</button>${pending?'<p class="target">Complete or explicitly skip each unfinished exercise before finishing.</p>':''}`;content.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>move(Number(b.dataset.jump)));content.querySelector('#finish').onclick=finish;return}
@@ -34,12 +34,64 @@ function renderResume(){const a=state.active;content.innerHTML=`<p class="eyebro
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
 fetch('data.json').then(r=>{if(!r.ok)throw Error('Plan could not load');return r.json()}).then(x=>{data=x;original=Plans.legacy(data);const raw=localStorage.getItem(KEY),old=localStorage.getItem('ft2-flow-v2');if(raw){state=JSON.parse(raw);validate(state)}else{state=Plans.migrateFlow(old?JSON.parse(old):{version:2,nextDay:1,rotation:5,planWeek:1,active:null,history:[]},original);validate(state);const legacy=localStorage.getItem('ft2-journal-v1');if(legacy)mergeLegacy({format:1,logs:JSON.parse(legacy)});}render();if(state.active)renderResume()}).catch(e=>{content.textContent='Could not load saved workouts. Existing storage is untouched. '+e.message;document.querySelectorAll('nav button').forEach(b=>b.disabled=true)});
 
-function lastExercise(row){if(!row.movementId)return null;for(const a of state.history.slice().reverse()){if(a.programId!==state.programId)continue;const rows=rowsFor(a.day,a.week,a.programId);for(let j=rows.length-1;j>=0;j--){const e=a.entries[j];if(rows[j].movementId===row.movementId&&rows[j].unit===row.unit&&(e.done||e.setLog?.some(t=>t.done)))return e}}return null}
+// Look at recorded dates, not import order. Keep history read-only and respect
+// explicit movement identifiers and units within the selected training program.
+function lastExercise(row){
+ let latest=null,latestDate='';
+ for(const a of state.history){
+  if(a.programId!==state.programId)continue;
+  const rows=rowsFor(a.day,a.week,a.programId);
+  for(let j=0;j<rows.length;j++){
+   const e=a.entries[j],prior=rows[j];
+   const matches=row.movementId?prior.movementId===row.movementId:
+    !prior.movementId&&prior.C===row.C;
+   if(!matches||prior.unit!==row.unit||!(e.done||e.setLog?.some(t=>t.done)))continue;
+   const date=String(e.date||a.date||a.finished||'');
+   if(!latest||date>=latestDate){latest=e;latestDate=date}
+  }
+ }
+ return latest;
+}
+function workingWeights(row){
+ const prev=lastExercise(row);
+ if(!prev)return 'Not recorded';
+ const sets=prev.setLog?.filter(t=>t.done)||[];
+ const values=sets.length?sets.map(t=>t.weight):[prev.weight];
+ const recorded=values.filter(v=>v!==''&&v!=null);
+ if(!recorded.length)return 'Not recorded';
+ const unit=row.unit?' '+row.unit:'';
+ if(recorded.length===values.length&&recorded.every(v=>String(v)===String(recorded[0])))return String(recorded[0])+unit;
+ return values.map(v=>v===''||v==null?'—':String(v)+unit).join(' / ');
+}
+function timedSeconds(value){
+ // Upper end of a prescribed time range; no conversion of distance or reps.
+ const match=String(value??'').match(/(?:\d+(?:\.\d+)?\s*[-–—]\s*)?(\d+(?:\.\d+)?)\s*(minutes?|mins?|min|seconds?|secs?|sec|s)\b/i);
+ return match?Number(match[1])*(/^m/i.test(match[2])?60:1):null;
+}
+function estimateMinutes(session){
+ if(!session.exercises.length)return 0;
+ let seconds=0;
+ for(const e of session.exercises){
+  const count=e.sets??1;
+  const time=timedSeconds(e.reps)||timedSeconds(e.target)||45;
+  const rest=/warm.?up/i.test(e.section||'')?30:75;
+  seconds+=count*time+Math.max(0,count-1)*rest;
+ }
+ seconds+=Math.max(0,session.exercises.length-1)*60;
+ return Math.max(1,Math.ceil(seconds/60));
+}
+function workoutPreview(session){
+ const rows=rowsFor(state.nextDay,state.planWeek);
+ const objective=session.objectives??session.objective;
+ const goals=Array.isArray(objective)?objective.filter(v=>typeof v==='string').join(' · '):typeof objective==='string'?objective:'';
+ const focus=goals.trim()||session.label.replace(/^Day \d+:\s*/i,'');
+ return `<section class="workout-preview" aria-label="Pre-workout preview"><h3>Workout preview</h3><div class="preview-summary"><div><span>Training objective</span><strong>${esc(focus)}</strong></div><div><span>Estimated duration</span><strong>${rows.length?'~'+estimateMinutes(session)+' min':'Rest day'}</strong></div></div>${rows.length?`<p class="preview-estimate">Estimate includes sets, rest between sets and equipment changes.</p><ol class="preview-exercises">${rows.map(r=>`<li><div class="preview-exercise-name">${esc(r.C)}</div>${r.B?`<span class="preview-section">${esc(r.B)}</span>`:''}<div class="preview-exercise-detail"><span>Plan</span><strong>${esc(r.D)} ${r.D===1?'set':'sets'}${r.E?' × '+esc(r.E):''}</strong></div>${r.target&&r.target!==r.D+' sets × '+r.E&&r.target!==r.E?`<p class="preview-target">${esc(r.target)}</p>`:''}<div class="preview-exercise-detail"><span>Previous load</span><strong>${esc(workingWeights(r))}</strong></div></li>`).join('')}</ol>`:'<p>No exercises prescribed for this session.</p>'}</section>`;
+}
 function prepareSets(e,r){if(e.setLog)return;const prev=lastExercise(r);const previousSets=prev?.setLog?.filter(t=>t.done)||[];const count=Math.max(1,Math.min(1000,Number(e.sets)||Number(r.D)||1));e.setLog=Array.from({length:count},(_,j)=>({reps:e.reps??r.E??'',weight:e.weight!==''?e.weight:(previousSets[j]?.weight??previousSets.at(-1)?.weight??prev?.weight??''),effort:'',done:!!e.done}));e.setIndex=0;}
 function carryWeight(e,value){e.setLog[e.setIndex].weight=value;for(let j=e.setIndex+1;j<e.setLog.length;j++)if(!e.setLog[j].done)e.setLog[j].weight=value}
 function renderSets(a,rows,i,r,e,done){
 prepareSets(e,r);if(e.effort===''||e.effort==null)e.effort='6';const pending=e.setLog.findIndex(t=>!t.done);e.setIndex=pending<0?e.setLog.length-1:pending;const j=e.setIndex,t=e.setLog[j],prev=lastExercise(r);const oldWeight=prev?.setLog?.filter(x=>x.done)[j]?.weight??prev?.setLog?.filter(x=>x.done).at(-1)?.weight??prev?.weight;
-content.innerHTML=`<div class="session-line"><span>${esc(sessionLabel(a))} · Exercise ${i+1} of ${rows.length}</span><button id="pause">Pause</button></div><article class="focus-card"><span class="eyebrow">${esc(r.B)} · SET ${j+1} OF ${e.setLog.length}${t.done?' · COMPLETE':''}</span><h2>${esc(r.C)}</h2><p class="target">Plan: ${esc(r.target||`${r.D} sets × ${r.E}`)}</p><div class="set-tabs" aria-label="Choose set">${e.setLog.map((x,n)=>`<span class="set-marker" aria-current="${n===j?'step':'false'}">${n+1}${x.done?' ✓':''}</span>`).join('')}</div>${oldWeight!==undefined&&oldWeight!==''?`<p class="previous">Last session: ${esc(oldWeight)} ${esc(r.unit)}</p>`:'<p class="target">No previous weight recorded. Enter your starting weight.</p>'}<div class="set-fields">${field('reps','Reps / time',t.reps,'text')}<div>${field('weight',r.unit?`Load (${esc(r.unit)})`:'Load (optional)',t.weight)}<button id="increase" class="increase" ${t.weight===''||!r.loadStep?'disabled':''}>${r.loadStep?'+'+esc(r.loadStep)+' '+esc(r.unit):'Enter load manually'}</button></div></div><label class="exercise-effort">Exercise effort (1–10)<select id="exercise-effort">${e.effort!==''&&!Number.isInteger(Number(e.effort))?`<option selected value="${esc(e.effort)}">${esc(e.effort)} (recorded)</option>`:''}${Array.from({length:10},(_,n)=>`<option value="${n+1}" ${Number(e.effort)===n+1?'selected':''}>${n+1}</option>`).join('')}</select></label><label class="notes">Notes<textarea id="exercise-notes" rows="2" placeholder="Anything to remember next time?">${esc(e.notes)}</textarea></label><details><summary>Exercise setup</summary>${exerciseVisual(r.C)}<p>${esc(r.F)} · ${esc(r.G)}</p><p>${esc(r.H)}</p></details><details><summary>Adjust number of sets</summary><label>Sets planned<input id="set-count" type="number" min="1" max="1000" step="1" value="${e.setLog.length}"></label></details></article><div class="flow-actions"><button id="back" ${j===0&&i===0?'disabled':''}>Back</button><button class="primary" id="complete-set">${i===rows.length-1&&e.setLog.every((x,n)=>x.done||n===j)?'Next · review workout':'Next'}</button></div><div class="secondary-actions"><button id="skip">Skip exercise</button><button id="list">Exercise list</button><button id="restart-exercise">Restart exercise</button></div><p class="target session-date">Today · ${today()} · Saves automatically</p>`;
+content.innerHTML=`<div class="session-line"><span>${esc(sessionLabel(a))} · Exercise ${i+1} of ${rows.length}</span><button id="pause">Pause</button></div><article class="focus-card"><span class="eyebrow">${esc(r.B)} · SET ${j+1} OF ${e.setLog.length}${t.done?' · COMPLETE':''}</span><h2>${esc(r.C)}</h2><p class="target">Plan: ${esc(r.target||`${r.D} sets × ${r.E}`)}</p><div class="set-tabs" aria-label="Choose set">${e.setLog.map((x,n)=>`<span class="set-marker" aria-current="${n===j?'step':'false'}">${n+1}${x.done?' ✓':''}</span>`).join('')}</div>${oldWeight!==undefined&&oldWeight!==''?`<p class="previous">Last session: ${esc(oldWeight)} ${esc(r.unit)}</p>`:'<p class="target">No previous weight recorded. Enter your starting weight.</p>'}<div class="set-fields">${field('reps','Reps / time',t.reps,'text')}<div>${field('weight',r.unit?`Load (${esc(r.unit)})`:'Load (optional)',t.weight)}<button id="increase" class="increase" ${t.weight===''||!r.loadStep?'disabled':''}>${r.loadStep?'+'+esc(r.loadStep)+' '+esc(r.unit):'Enter load manually'}</button></div></div><label class="exercise-effort">Exercise effort (1–10)<select id="exercise-effort">${e.effort!==''&&!Number.isInteger(Number(e.effort))?`<option selected value="${esc(e.effort)}">${esc(e.effort)} (recorded)</option>`:''}${Array.from({length:10},(_,n)=>`<option value="${n+1}" ${Number(e.effort)===n+1?'selected':''}>${n+1}</option>`).join('')}</select></label><label class="notes">Notes<textarea id="exercise-notes" rows="2" placeholder="Anything to remember next time?">${esc(e.notes)}</textarea></label><details><summary>Exercise setup</summary><p>${esc(r.F)} · ${esc(r.G)}</p><p>${esc(r.H)}</p></details><details><summary>Adjust number of sets</summary><label>Sets planned<input id="set-count" type="number" min="1" max="1000" step="1" value="${e.setLog.length}"></label></details></article><div class="flow-actions"><button id="back" ${j===0&&i===0?'disabled':''}>Back</button><button class="primary" id="complete-set">${i===rows.length-1&&e.setLog.every((x,n)=>x.done||n===j)?'Next · review workout':'Next'}</button></div><div class="secondary-actions"><button id="skip">Skip exercise</button><button id="list">Exercise list</button><button id="restart-exercise">Restart exercise</button></div><p class="target session-date">Today · ${today()} · Saves automatically</p>`;
 const weight=content.querySelector('[data-field="weight"]');
 weight.oninput=()=>{if(!weight.checkValidity())return;carryWeight(e,weight.value);content.querySelector('#increase').disabled=weight.value===''||!r.loadStep;save()};
 content.querySelector('[data-field="reps"]').oninput=ev=>{t.reps=ev.target.value;save()};
@@ -90,9 +142,4 @@ function bindRecordImport(){
   if(!file)return;
   try{const text=await file.text();if(turn===request&&view==='backup')previewRecords(text)}catch{if(turn===request)content.querySelector('#restore-preview').textContent='Could not read this file. Choose it again.'}
  };
-}
-
-function exerciseVisual(name){
- const visual=ExerciseVisuals.find(name);
- return visual?`<figure class="exercise-visual"><img src="${esc(visual.src)}" alt="${esc(visual.name)} equipment setup reference" width="191" height="244" loading="lazy"><figcaption>Equipment reference: ${esc(visual.name)}. Follow the written setup below for this exercise’s variation.</figcaption></figure>`:'';
 }

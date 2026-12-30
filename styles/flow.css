@@ -5,3 +5,19 @@ header{padding-top:14px;padding-bottom:14px}header h1{font-size:24px;margin:8px 
 
 .session-line button,.secondary-actions button{color:var(--ink)}.increase,.exercise-row{background:var(--panel);color:var(--ink);border-color:var(--border)}.set-marker{border-color:var(--border)}.set-marker[aria-current=step]{background:var(--soft);color:var(--ink)}
 
+
+/* Read-only planning details before a new workout starts. */
+.workout-preview{margin:20px 0 12px}
+.workout-preview h3{margin:0 0 12px}
+.preview-summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}
+.preview-summary>div{display:flex;flex-direction:column;gap:6px;padding:12px;background:var(--soft);border-radius:var(--control-radius);overflow-wrap:anywhere}
+.preview-summary span,.preview-exercise-detail span,.preview-section{color:var(--muted);font-size:13px}
+.preview-summary strong{font-size:16px;line-height:1.4}
+.preview-estimate,.preview-target{font-size:13px;color:var(--muted);margin:8px 0}
+.preview-exercises{list-style:none;margin:12px 0 0;padding:0}
+.preview-exercises>li{padding:14px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.preview-exercise-name{font-size:16px;font-weight:650;margin-bottom:4px}
+.preview-section{display:block;margin-bottom:5px}
+.preview-exercise-detail{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:6px}
+.preview-exercise-detail strong{font-size:14px;text-align:right;max-width:72%}
+@media(max-width:340px){.preview-summary{grid-template-columns:1fr}}
