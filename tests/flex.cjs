@@ -141,7 +141,14 @@ console.log('PASS: revised program import, cross-program preview and prefill, la
  context.FileReader=class {readAsArrayBuffer(value){if(value===fakeFile){this.result=new ArrayBuffer(0);this.onload();return}value.arrayBuffer().then(b=>{this.result=b;this.onload()})}readAsText(){this.result='';this.onload()}};
  context.fakeFile=fakeFile;
  assert.equal(await run("readImportJSON(fakeFile)"),raw);
- await nodes.get('#restore').onchange({target:{files:[fakeFile],value:'test.json'}});
+ assert(!content.innerHTML.includes('id="restore" type="file" accept='));
+ const selectedEvent={target:{files:[fakeFile],value:'test.json'}};
+ await nodes.get('#restore').onchange(selectedEvent);
+ assert.equal(selectedEvent.target.value,'test.json');
+ assert(nodes.get('#selected-record-file').textContent.includes('test.json'));
+ assert(!nodes.get('#retry-records-file').disabled);
+ assert(nodes.get('#restore-preview').innerHTML.includes('Import these records'));
+ await nodes.get('#retry-records-file').onclick();
  assert(nodes.get('#restore-preview').innerHTML.includes('Import these records'));
  nodes.get('#merge-backup').onclick();
  assert.equal(run('state.nextDay'),saved.nextDay);
