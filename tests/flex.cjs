@@ -116,6 +116,42 @@ assert.equal(run('lastExercise(rowsFor(1,1)[0],{notes:true}).notes'),'');
 assert(content.innerHTML.includes('25 lb'));
 console.log('PASS: revised program import, cross-program preview and prefill, latest performance in either program, exact names and stable IDs, equipment/ID conflicts, unit safety, editable independent notes and unchanged old program history.');
 
+// The current program can be changed without manufacturing completed workouts.
+context.window.confirm=()=>false;
+run("state=Plans.migrateFlow({version:2,nextDay:1,rotation:5,planWeek:1,active:null,history:[]},p);state.programs.push(q);state.history.push(record(1,'2026-12-20','Keep previous notes',['15']));view='workout';render()");
+const switchHistory=run('JSON.stringify(state.history)'),switchPrograms=run('JSON.stringify(state.programs)');
+assert(content.innerHTML.indexOf('id="program-select"')<content.innerHTML.indexOf('Workout preview'));
+run('start()');nodes.get('#complete-set').onclick();
+const activeBefore=run('JSON.stringify(state)');
+const declined={target:{value:'future'}};
+nodes.get('#program-select').onchange(declined);
+assert.equal(declined.target.value,p.id);assert.equal(run('JSON.stringify(state)'),activeBefore);
+nodes.get('#cancel-workout').onclick();assert.equal(run('JSON.stringify(state)'),activeBefore);
+context.window.confirm=()=>true;
+context.localStorage.setItem=()=>{throw Error('full')};
+nodes.get('#cancel-workout').onclick();assert.equal(run('JSON.stringify(state)'),activeBefore);
+nodes.get('#program-select').onchange({target:{value:'future'}});assert.equal(run('JSON.stringify(state)'),activeBefore);
+context.localStorage.setItem=(k,v)=>storage.set(k,v);
+run('renderResume()');assert(content.innerHTML.includes('id="cancel-workout"'));
+nodes.get('#cancel-workout').onclick();assert.equal(run('state.active'),null);assert.equal(run('state.nextDay'),1);
+assert.equal(run('JSON.stringify(state.history)'),switchHistory);
+run('start();review=true;render()');assert(content.innerHTML.includes('id="program-select"'));
+nodes.get('#program-select').onchange({target:{value:'future'}});
+assert.equal(run('state.active'),null);assert.equal(run('state.programId'),'future');assert.equal(run('state.nextDay'),1);
+assert.equal(run('JSON.stringify(state.history)'),switchHistory);assert.equal(run('JSON.stringify(state.programs)'),switchPrograms);
+run("state=JSON.parse(localStorage.getItem(KEY));validate(state);view='progress';render()");
+assert(content.innerHTML.includes('All programs'));assert(content.innerHTML.includes('Original FT2 program'));
+assert(content.innerHTML.includes('<strong>1</strong>Workouts finished'));
+nodes.get('#history-program').onchange({target:{value:'future'}});
+assert(content.innerHTML.includes('<strong>0</strong>Workouts finished'));
+nodes.get('#history-program').onchange({target:{value:p.id}});
+assert(content.innerHTML.includes('<strong>1</strong>Workouts finished'));
+assert.equal(run('state.programId'),'future');
+nodes.get('#history-program').onchange({target:{value:''}});
+assert(content.innerHTML.includes('<strong>1</strong>Workouts finished'));
+assert.equal(run('JSON.stringify(state.history)'),switchHistory);
+console.log('PASS: visible selector on ready, active, review and paused screens; confirmation, declined and failed saves, cancel and switch without history entries, persistence, all-program history and independent filters.');
+
 // Mobile import: empty pasted-text button must not replace the file preview.
 // Full backup of a fresh installation restores the saved starting point.
 (async()=>{

@@ -21,3 +21,9 @@ header{padding-top:14px;padding-bottom:14px}header h1{font-size:24px;margin:8px 
 .preview-exercise-detail{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:6px}
 .preview-exercise-detail strong{font-size:14px;text-align:right;max-width:72%}
 @media(max-width:340px){.preview-summary{grid-template-columns:1fr}}
+
+/* Program and history selectors remain visible at the top on small screens. */
+.program-controls{display:grid;gap:12px;padding:14px;margin:0 0 18px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
+.program-controls label{font-size:13px;color:var(--ink)}
+.program-controls select{font-size:16px}
+.cancel-workout{background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:var(--control-radius);padding:8px 12px;text-align:center}
