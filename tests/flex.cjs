@@ -115,3 +115,42 @@ assert.equal(run('lastExercise(rowsFor(1,1)[0]).weight'),'25');
 assert.equal(run('lastExercise(rowsFor(1,1)[0],{notes:true}).notes'),'');
 assert(content.innerHTML.includes('25 lb'));
 console.log('PASS: revised program import, cross-program preview and prefill, latest performance in either program, exact names and stable IDs, equipment/ID conflicts, unit safety, editable independent notes and unchanged old program history.');
+
+// Mobile import: empty pasted-text button must not replace the file preview.
+// Full backup of a fresh installation restores the saved starting point.
+(async()=>{
+ context.TextEncoder=TextEncoder;context.TextDecoder=TextDecoder;
+ const saved=Plans.migrateFlow({version:2,nextDay:2,rotation:5,planWeek:6,active:null,history:[]},p);
+ context.saved=JSON.parse(JSON.stringify(saved));
+ run("state=Plans.migrateFlow({version:2,nextDay:1,rotation:5,planWeek:1,active:null,history:[]},p);view='backup';render()");
+ assert(nodes.get('#check-records').disabled);
+ assert(content.innerHTML.includes('Preview pasted JSON'));
+ assert(content.innerHTML.includes('preview appears automatically'));
+ nodes.get('#restore-preview').textContent='A valid file preview';
+ nodes.get('#check-records').onclick();
+ assert.equal(nodes.get('#restore-preview').textContent,'A valid file preview');
+ assert.equal(run("prepareImport({format:3,state:saved}).nextDay"),saved.nextDay);
+ run("state.nextDay=2");
+ assert.equal(run("prepareImport({format:3,state:saved}).nextDay"),2);
+ run("state.nextDay=1");
+ // Simulate a provider returning a truncated whole-file buffer and failed
+ // Blob reads, then successfully reading 32 KiB FileReader slices.
+ const raw=JSON.stringify({format:3,state:saved});
+ const blob=new Blob([raw],{type:'application/json'});
+ const fakeFile={name:'test.json',size:blob.size,slice:(a,b)=>blob.slice(a,b),arrayBuffer:async()=>new ArrayBuffer(0),text:async()=>''};
+ context.FileReader=class {readAsArrayBuffer(value){if(value===fakeFile){this.result=new ArrayBuffer(0);this.onload();return}value.arrayBuffer().then(b=>{this.result=b;this.onload()})}readAsText(){this.result='';this.onload()}};
+ context.fakeFile=fakeFile;
+ assert.equal(await run("readImportJSON(fakeFile)"),raw);
+ await nodes.get('#restore').onchange({target:{files:[fakeFile],value:'test.json'}});
+ assert(nodes.get('#restore-preview').innerHTML.includes('Import these records'));
+ nodes.get('#merge-backup').onclick();
+ assert.equal(run('state.nextDay'),saved.nextDay);
+ // All readers returning truncated data must fail clearly without storing anything.
+ const badFile={name:'bad.json',size:100,slice:()=>new Blob(['{']),arrayBuffer:async()=>new ArrayBuffer(0),text:async()=>'{'};
+ context.badFile=badFile;
+ const beforeBad=run('JSON.stringify(state)');
+ await nodes.get('#restore').onchange({target:{files:[badFile],value:'bad.json'}});
+ assert(nodes.get('#restore-preview').textContent.includes('100 bytes expected'));
+ assert.equal(run('JSON.stringify(state)'),beforeBad);
+ console.log('PASS: automatic file preview, empty-paste protection, fresh restore position, alternate chunked file reading, byte-count diagnostics and safe rejection of incomplete files.');
+})().catch(err=>{console.error(err);process.exitCode=1});

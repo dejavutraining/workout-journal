@@ -131,20 +131,20 @@ content.querySelector('#pause').onclick=()=>{if(valid()){save();renderResume()}}
 function validate(s){if(!s||s.version!==3||!Array.isArray(s.programs)||!s.programs.length||!Array.isArray(s.history)||!Array.isArray(s.legacyImports))throw Error('Invalid backup');s.programs.forEach(Plans.validate);if(new Set(s.programs.map(p=>p.id)).size!==s.programs.length)throw Error('Duplicate program IDs');const p=s.programs.find(p=>p.id===s.programId);if(!p||!Number.isInteger(s.nextDay)||s.nextDay<1||s.nextDay>p.sessions.length+1)throw Error('Invalid starting point');if(s.sequence&&(!Array.isArray(s.sequence)||new Set(s.sequence).size!==s.sequence.length||s.sequence.some(id=>!p.sessions.some(a=>a.id===id))))throw Error('Invalid order');for(const a of [...s.history,...(s.active?[s.active]:[])]){const p=s.programs.find(p=>p.id===a.programId),n=p?.sessions.findIndex(x=>x.id===a.sessionId),session=p?.sessions[n];if(!session||a.day!==n+1||!Array.isArray(a.entries)||a.entries.length!==session.exercises.length||!Number.isInteger(a.index)||a.index<0||a.index>=Math.max(1,a.entries.length)||typeof a.date!=='string')throw Error('History does not match program');if(a===s.active&&a.programId!==s.programId)throw Error('Active program mismatch');for(const[i,e]of a.entries.entries()){if(!e||e.exerciseId!==session.exercises[i].id||typeof e.done!=='boolean'||typeof e.skipped!=='boolean'||['sets','reps','weight','effort','notes'].some(k=>!['string','number'].includes(typeof e[k])||typeof e[k]==='number'&&!Number.isFinite(e[k])))throw Error('Invalid exercise record');if(e.setLog&&(!Array.isArray(e.setLog)||!e.setLog.length||e.setLog.length>1000||!Number.isInteger(e.setIndex)||e.setIndex<0||e.setIndex>=e.setLog.length||e.setLog.some(t=>!t||typeof t.done!=='boolean'||!['string','number'].includes(typeof t.reps)||!['string','number'].includes(typeof t.weight))))throw Error('Invalid set record')}}return s}
 function downloadBackup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:3,state},null,2)],{type:'application/json'}));a.download=`workout-full-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function mergeLegacy(x){let count=0;for(const a of Plans.history1(x,original))if(!state.legacyImports.includes(a.importKey)){state.history.push(a);state.legacyImports.push(a.importKey);count++}return count}
-function prepareImport(x){const draft=JSON.parse(JSON.stringify(state));if(x.format===1){if(!draft.programs.some(p=>p.id===original.id))draft.programs.push(original);for(const a of Plans.history1(x,original))if(!draft.legacyImports.includes(a.importKey)){draft.history.push(a);draft.legacyImports.push(a.importKey)}return validate(draft)}const incoming=x.format===2?Plans.migrateFlow(x.state,original):x.format===3?x.state:null;validate(incoming);for(const p of incoming.programs){const old=draft.programs.find(a=>a.id===p.id);if(old&&JSON.stringify(old)!==JSON.stringify(p))throw Error('Conflicting program ID');if(!old)draft.programs.push(p)}const known=new Set(draft.history.map(a=>JSON.stringify(a)));for(const a of incoming.history){if(a.importKey&&draft.legacyImports.includes(a.importKey))continue;const serialized=JSON.stringify(a);if(!known.has(serialized)){draft.history.push(a);known.add(serialized);if(a.importKey)draft.legacyImports.push(a.importKey)}}if(incoming.active){if(draft.active&&JSON.stringify(draft.active)!==JSON.stringify(incoming.active))throw Error('Both backups have different active workouts. Finish or export the current workout first.');if(!draft.active){draft.active=incoming.active;draft.programId=incoming.programId;draft.nextDay=incoming.nextDay;draft.sequence=incoming.sequence}}return validate(draft)}
-function renderBackup(){content.innerHTML=`<h2>Programs & Backup</h2><p>Workouts save on this device. Export before moving devices or clearing browser data.</p><article><button class="primary" id="export">Export all programs & progress</button><h3>Import existing workout records</h3><p>Choose your Workout-Progress-Import.json file to bring in records from your Excel journal. You can also restore an app backup.</p><label>Choose records file<input id="restore" type="file" accept=".json,application/json"></label><p>Supports spreadsheet history, older flow backups and full backups. Preview before merging. Existing workouts stay intact.</p><label>Or paste records JSON<textarea id="records-json" rows="6"></textarea></label><button id="check-records">Preview records</button><div id="restore-preview" role="status" aria-live="polite"></div></article><article><h3>Add a new program</h3><p>Paste JSON or choose a JSON file. Email prose must first be converted to the example format. Use a new program ID for a revised plan. Matching exercises automatically reuse their most recent notes and compatible working weights from earlier programs. Existing programs and history stay intact.</p><a href="example-program.json" download>Download example JSON</a><label>Program JSON<textarea id="program-json" rows="8"></textarea></label><button id="check-program">Check & preview</button><label>Program file<input id="program-file" type="file" accept=".json,application/json"></label><div id="program-preview"></div></article>`;content.querySelector('#export').onclick=downloadBackup;bindRecordImport();const preview=text=>{try{const p=Plans.validate(JSON.parse(text.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'')));if(state.programs.some(a=>a.id===p.id))throw Error('Program ID exists. Use a new ID for a revised program.');content.querySelector('#program-preview').innerHTML=`<p>${esc(p.name)} · ${p.sessions.length} sessions · ${p.sessions.reduce((n,s)=>n+s.exercises.length,0)} exercises</p><button id="add-program">Add program</button>`;content.querySelector('#add-program').onclick=()=>{state.programs.push(p);if(!state.active){state.programId=p.id;state.nextDay=1;state.sequence=p.sessions.map(s=>s.id)}save();render();status.textContent=state.active?'Program added. Finish the active workout before switching.':'Program added. Matching exercises will carry forward notes and compatible working weights. Choose Workout to start.'}}catch(e){content.querySelector('#program-preview').textContent=e.message}};content.querySelector('#check-program').onclick=()=>preview(content.querySelector('#program-json').value);content.querySelector('#program-file').onchange=async ev=>{if(ev.target.files[0])preview(await ev.target.files[0].text())}}
+function prepareImport(x){const draft=JSON.parse(JSON.stringify(state));if(x.format===1){if(!draft.programs.some(p=>p.id===original.id))draft.programs.push(original);for(const a of Plans.history1(x,original))if(!draft.legacyImports.includes(a.importKey)){draft.history.push(a);draft.legacyImports.push(a.importKey)}return validate(draft)}const incoming=x.format===2?Plans.migrateFlow(x.state,original):x.format===3?x.state:null;validate(incoming);const fresh=!draft.active&&!draft.history.length&&!draft.legacyImports.length&&draft.programs.length===1&&draft.programId===original.id&&draft.nextDay===1;for(const p of incoming.programs){const old=draft.programs.find(a=>a.id===p.id);if(old&&JSON.stringify(old)!==JSON.stringify(p))throw Error('Conflicting program ID');if(!old)draft.programs.push(p)}const known=new Set(draft.history.map(a=>JSON.stringify(a)));for(const a of incoming.history){if(a.importKey&&draft.legacyImports.includes(a.importKey))continue;const serialized=JSON.stringify(a);if(!known.has(serialized)){draft.history.push(a);known.add(serialized);if(a.importKey)draft.legacyImports.push(a.importKey)}}if(incoming.active){if(draft.active&&JSON.stringify(draft.active)!==JSON.stringify(incoming.active))throw Error('Both backups have different active workouts. Finish or export the current workout first.');if(!draft.active){draft.active=incoming.active;draft.programId=incoming.programId;draft.nextDay=incoming.nextDay;draft.sequence=incoming.sequence}}else if(fresh){draft.programId=incoming.programId;draft.nextDay=incoming.nextDay;draft.sequence=incoming.sequence;draft.planWeek=incoming.planWeek;draft.rotation=incoming.rotation}return validate(draft)}
+function renderBackup(){content.innerHTML=`<h2>Programs & Backup</h2><p>Workouts save on this device. Export before moving devices or clearing browser data.</p><article><button class="primary" id="export">Export all programs & progress</button><h3>Import existing workout records</h3><p>Choose a JSON backup or a Workout-Progress-Import.json file. Its preview appears automatically; then tap Import these records.</p><label>Choose records file<input id="restore" type="file" accept=".json,application/json"></label><p>Supports spreadsheet history, older flow backups and full backups. Preview before merging. Existing workouts stay intact.</p><label>Alternative: paste records JSON<textarea id="records-json" rows="6"></textarea></label><button id="check-records" disabled>Preview pasted JSON</button><div id="restore-preview" role="status" aria-live="polite"></div></article><article><h3>Add a new program</h3><p>Paste JSON or choose a JSON file. Email prose must first be converted to the example format. Use a new program ID for a revised plan. Matching exercises automatically reuse their most recent notes and compatible working weights from earlier programs. Existing programs and history stay intact.</p><a href="example-program.json" download>Download example JSON</a><label>Program JSON<textarea id="program-json" rows="8"></textarea></label><button id="check-program">Check & preview</button><label>Program file<input id="program-file" type="file" accept=".json,application/json"></label><div id="program-preview"></div></article>`;content.querySelector('#export').onclick=downloadBackup;bindRecordImport();const preview=text=>{try{const p=Plans.validate(JSON.parse(text.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'')));if(state.programs.some(a=>a.id===p.id))throw Error('Program ID exists. Use a new ID for a revised program.');content.querySelector('#program-preview').innerHTML=`<p>${esc(p.name)} · ${p.sessions.length} sessions · ${p.sessions.reduce((n,s)=>n+s.exercises.length,0)} exercises</p><button id="add-program">Add program</button>`;content.querySelector('#add-program').onclick=()=>{state.programs.push(p);if(!state.active){state.programId=p.id;state.nextDay=1;state.sequence=p.sessions.map(s=>s.id)}save();render();status.textContent=state.active?'Program added. Finish the active workout before switching.':'Program added. Matching exercises will carry forward notes and compatible working weights. Choose Workout to start.'}}catch(e){content.querySelector('#program-preview').textContent=e.message}};content.querySelector('#check-program').onclick=()=>preview(content.querySelector('#program-json').value);content.querySelector('#program-file').onchange=async ev=>{if(ev.target.files[0])preview(await ev.target.files[0].text())}}
 
 
 function previewRecords(text){
  const target=content.querySelector('#restore-preview');
  target.textContent='';
  try{
-  const parsed=JSON.parse(text.trim().replace(/^\uFEFF/,'').replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''));
+  const parsed=parseImportJSON(text);
   const draft=prepareImport(parsed),base=JSON.stringify(state);
   const added=draft.history.slice(state.history.length),records=added.reduce((n,a)=>n+a.entries.filter(e=>e.done||e.date||e.weight!==''||e.reps!==''||e.notes!=='').length,0),completed=added.reduce((n,a)=>n+a.entries.filter(e=>e.done).length,0);
   const dates=added.map(a=>a.date).filter(Boolean).sort();
   const hasChanges=JSON.stringify(draft)!==base;
-  target.innerHTML=`<p><strong>${records} exercise records</strong> in ${added.length} sessions to add · ${completed} marked complete.</p>${dates.length?`<p>Recorded dates: ${esc(dates[0])} to ${esc(dates.at(-1))}</p>`:''}<p>Existing workouts and your current place are preserved. Reimporting the same spreadsheet records adds no duplicates.</p>${hasChanges?'<button id="merge-backup" class="primary">Import these records</button>':'<p>These records are already imported. No changes needed.</p>'}`;
+  target.innerHTML=`<p><strong>${records} exercise records</strong> in ${added.length} sessions to add · ${completed} marked complete.</p>${dates.length?`<p>Recorded dates: ${esc(dates[0])} to ${esc(dates.at(-1))}</p>`:''}<p>Existing workouts are retained. On a fresh installation, a full backup also restores the saved starting point. Reimporting identical records adds no duplicates.</p>${hasChanges?'<button id="merge-backup" class="primary">Import these records</button>':'<p>These records are already imported. No changes needed.</p>'}`;
   if(hasChanges)target.querySelector('#merge-backup').onclick=()=>{
    if(JSON.stringify(state)!==base){target.textContent='Your saved workouts changed. Preview the file again before importing.';return}
    const previous=state;state=draft;
@@ -153,12 +153,70 @@ function previewRecords(text){
   };
  }catch(e){target.textContent='Could not import this file. '+(e.message||'Use a workout records JSON file.');}
 }
+// Validate all file bytes before handing the text to the import preview.
+function parseImportJSON(text){
+ const clean=String(text??'').trim().replace(/^\uFEFF/,'').replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'');
+ if(!clean)throw Error('No JSON received. Choose a records file or paste JSON first.');
+ return JSON.parse(clean);
+}
+function readWithFileReader(blob,method='readAsArrayBuffer'){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(Error('FileReader could not read the file'));
+  reader.onabort=()=>reject(Error('FileReader was interrupted'));
+  reader[method](blob);
+ });
+}
+async function readImportJSON(file){
+ const size=file.size,attempts=[];
+ if(!size)throw Error('The selected file is empty. Download the JSON again.');
+ const fromBytes=buffer=>{
+  const bytes=new Uint8Array(buffer);
+  if(bytes.byteLength!==size)throw Error('Received '+bytes.byteLength+' of '+size+' bytes');
+  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+ };
+ const fromText=text=>{
+  const bytes=new TextEncoder().encode(text).length;
+  // UTF-8 text readers may remove the optional three-byte BOM.
+  if(bytes!==size&&bytes+3!==size)throw Error('Received '+bytes+' of '+size+' UTF-8 bytes');
+  return text;
+ };
+ const readers=[
+  ['FileReader',async()=>fromBytes(await readWithFileReader(file))],
+  ['ArrayBuffer',async()=>fromBytes(await file.arrayBuffer())],
+  ['Chunked FileReader',async()=>{
+   const bytes=new Uint8Array(size),chunkSize=32*1024;
+   for(let offset=0;offset<size;offset+=chunkSize){
+    const end=Math.min(size,offset+chunkSize),chunk=new Uint8Array(await readWithFileReader(file.slice(offset,end)));
+    if(chunk.length!==end-offset)throw Error('Incomplete chunk at byte '+offset+' ('+chunk.length+'/'+(end-offset)+')');
+    bytes.set(chunk,offset);
+   }
+   return fromBytes(bytes.buffer);
+  }],
+  ['Text FileReader',async()=>fromText(await readWithFileReader(file,'readAsText'))],
+  ['File text',async()=>fromText(await file.text())]
+ ];
+ for(const [name,read] of readers){
+  try{const text=await read();try{parseImportJSON(text)}catch{throw Error('JSON is incomplete or invalid after reading')};return text}
+  catch(e){attempts.push(name+': '+(e?.message||'read failed'))}
+ }
+ throw Error('Could not read a complete JSON file ('+size+' bytes expected). '+attempts.join('; ')+'. Ensure the JSON is downloaded in Files and try again.');
+}
 function bindRecordImport(){
- content.querySelector('#check-records').onclick=()=>previewRecords(content.querySelector('#records-json').value);
+ const pasted=content.querySelector('#records-json'),check=content.querySelector('#check-records'),target=content.querySelector('#restore-preview');
+ check.disabled=!pasted.value?.trim();
+ pasted.oninput=()=>{check.disabled=!pasted.value.trim()};
  let request=0;
+ check.onclick=()=>{if(!pasted.value?.trim())return;++request;previewRecords(pasted.value)};
  content.querySelector('#restore').onchange=async ev=>{
-  const turn=++request,file=ev.target.files[0];content.querySelector('#restore-preview').textContent='';
+  const turn=++request,file=ev.target.files[0];
+  target.textContent='';
   if(!file)return;
-  try{const text=await file.text();if(turn===request&&view==='backup')previewRecords(text)}catch{if(turn===request)content.querySelector('#restore-preview').textContent='Could not read this file. Choose it again.'}
+  ev.target.value=''; // allow selecting the same file again after a read failure
+  target.textContent='Reading '+file.name+' ('+file.size+' bytes)…';
+  const current=()=>turn===request&&view==='backup'&&content.querySelector('#restore-preview')===target;
+  try{const text=await readImportJSON(file);if(current())previewRecords(text)}
+  catch(e){if(current())target.textContent=e.message||'Could not read this file. Choose it again.'}
  };
 }
